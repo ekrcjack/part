@@ -49,6 +49,9 @@ input[type=search]{
 input[type=search]:focus{outline:2px solid var(--ai);outline-offset:1px}
 .rate{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sumi);white-space:nowrap}
 .rate input{width:70px;accent-color:var(--shu)}
+.size-pick{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--sumi);white-space:nowrap}
+.size-pick select{font:inherit;font-size:12px;padding:6px 4px;border:1px solid var(--line);border-radius:2px;
+  background:var(--paper2);color:var(--ink);cursor:pointer}
 .chips{display:flex;gap:6px;margin-top:9px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .chips::-webkit-scrollbar{display:none}
 .chip{
@@ -109,10 +112,10 @@ li:first-child{border-top:1px solid var(--line)}
 }
 .num::before{content:counter(ex)}
 .ex{flex:1;min-width:0}
-.sent{font-size:18px;line-height:1.9;letter-spacing:.02em}
+.sent{font-size:calc(18px * var(--ex-scale,1));line-height:1.9;letter-spacing:.02em}
 .mk{color:var(--shu);font-weight:600;border-bottom:2px solid rgba(191,59,47,.35);padding:0 1px}
-.kana{font-size:12.5px;color:var(--sumi);letter-spacing:.03em;margin-top:2px}
-.zh{font-size:13.5px;margin-top:3px}
+.kana{font-size:calc(12.5px * var(--ex-scale,1));color:var(--sumi);letter-spacing:.03em;margin-top:2px}
+.zh{font-size:calc(13.5px * var(--ex-scale,1));margin-top:3px}
 .note{font-size:12px;color:var(--ai);margin-top:3px}
 .play{
   flex:0 0 auto;margin-top:4px;width:34px;height:34px;border-radius:50%;
@@ -140,7 +143,7 @@ footer{max-width:860px;margin:44px auto 0;padding:16px;border-top:1px solid var(
   .cell{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;justify-content:flex-start;gap:12px;padding:12px 14px;background-size:0,0}
   .glyph{width:52px;height:52px;font-size:28px}
   .glyph.sm{font-size:17px}
-  .sent{font-size:17px}
+  .sent{font-size:calc(17px * var(--ex-scale,1))}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
@@ -173,6 +176,11 @@ footer{max-width:860px;margin:44px auto 0;padding:16px;border-top:1px solid var(
     <div class="tools">
       <input type="search" id="q" placeholder="搜尋助詞、用法或中文（例：から、原因、只有）">
       <label class="rate">語速<input type="range" id="rate" min="0.5" max="1.2" step="0.05" value="0.85"></label>
+      <label class="size-pick">字體
+        <select id="exSize" title="例句字體大小">
+          <option value="0.85">小</option><option value="1" selected>中</option><option value="1.2">大</option><option value="1.45">超大</option>
+        </select>
+      </label>
     </div>
     <div class="chips" id="chips"></div>
   </div>
@@ -481,8 +489,18 @@ function render(){
     b.setAttribute('aria-pressed','true');stop();render();};
   chips.appendChild(b);
 });
-document.getElementById('q').addEventListener('input',render);
+document.getElementById('q').addEventListener('input',()=>{stop();render();});
 render();
+
+/* 例句字體大小（與其他頁共用 han-ex-size） */
+const exSize=document.getElementById('exSize');
+function applyExSize(v){document.documentElement.style.setProperty('--ex-scale',v);}
+try{const v=localStorage.getItem('han-ex-size');if(v&&[...exSize.options].some(o=>o.value===v))exSize.value=v;}catch(e){}
+applyExSize(exSize.value);
+exSize.addEventListener('change',()=>{
+  applyExSize(exSize.value);
+  try{localStorage.setItem('han-ex-size',exSize.value);}catch(e){}
+});
 
 /* ── speech ── */
 const synth=window.speechSynthesis;
@@ -529,9 +547,19 @@ function say(text,li,after){
     synth.speak(u);
   },80);
 }
+// 連續播放時把正在唸的例句捲進畫面（已完整可見就不捲，避免抖動）
+function follow(el){
+  const r=el.getBoundingClientRect();
+  const hd=document.querySelector('header');
+  const top=hd?Math.max(0,hd.getBoundingClientRect().bottom):0;
+  if(r.top>=top&&r.bottom<=window.innerHeight)return;
+  const smooth=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({block:'center',behavior:smooth?'smooth':'auto'});
+}
 function runQueue(){
   const next=queue.shift();
   if(!next){setAllBtn(null);return;}
+  if(next.li)follow(next.li);
   say(next.t,next.li,runQueue);
 }
 document.addEventListener('click',e=>{
